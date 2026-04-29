@@ -44,7 +44,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 APP_NAME = "Luna Music License API"
 API_VERSION = "1.0"
-BASE_URL = "https://example.com"  # TODO: 換成你的正式網域，例如 https://easylifehub.net
+BASE_URL = "https://luna-music-api.onrender.com"  # TODO: 換成你的正式網域，例如 https://easylifehub.net
 DB_PATH = Path(__file__).with_name("luna_music_license.sqlite3")
 
 app = FastAPI(
