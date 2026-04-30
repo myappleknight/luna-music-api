@@ -1,15 +1,21 @@
 """
-Luna Music License API v2 - ECPay Checkout Ready
+Luna Music License API v3 - ECPay + Order Result Page
+
+這是完整覆蓋版 main.py。
+請直接用它覆蓋 GitHub repo 裡的 main.py。
 
 功能：
-1. 3 首測試假曲目 seed
+1. 3 首測試曲目 seed
 2. 查詢曲庫 /api/tracks
 3. 建立訂單 /api/order
 4. 產生綠界付款頁 /checkout/{order_id}
-5. 綠界付款成功通知 /api/ecpay/return
-6. 付款成功後自動發 license_id
-7. 查授權 /api/license/{license_id}
-8. 公開查驗 /api/license/verify/{license_id}
+5. 綠界付款成功背景通知 /api/ecpay/return
+6. 綠界前台付款結果頁 /order-result/{order_id}
+7. 付款成功後自動發 license_id
+8. 顯示下載連結 download_url
+9. 查授權 /api/license/{license_id}
+10. 公開查驗 /api/license/verify/{license_id}
+11. 手動測試付款 /api/payment/manual-test
 
 Render Start Command:
     uvicorn main:app --host 0.0.0.0 --port $PORT
@@ -27,11 +33,12 @@ Render Environment Variables 建議：
     ECPAY_MERCHANT_ID=2000132
     ECPAY_HASH_KEY=5294y06JbISpM5x9
     ECPAY_HASH_IV=v77hoKGq4kWxNNIS
-    CLIENT_BACK_URL=https://easylifehub.net/music-license-thank-you
+    CLIENT_BACK_URL=https://luna-music-api.onrender.com
 
 注意：
-- 上面是綠界測試商店資料，正式收款要換成你自己的正式 MerchantID / HashKey / HashIV。
-- 測試模式付款不會真的收錢。
+- 上面是綠界測試商店資料，測試不會真的扣款。
+- 正式收款時，要換成你自己的正式 MerchantID / HashKey / HashIV。
+- Render 免費版 SQLite 不是永久資料庫，重新部署或休眠後資料可能消失。
 """
 
 from __future__ import annotations
@@ -56,10 +63,10 @@ from pydantic import BaseModel, EmailStr, Field
 # ==============================
 
 APP_NAME = "Luna Music License API"
-API_VERSION = "2.0"
+API_VERSION = "3.0"
 
 BASE_URL = os.getenv("BASE_URL", "https://luna-music-api.onrender.com").rstrip("/")
-CLIENT_BACK_URL = os.getenv("CLIENT_BACK_URL", "https://easylifehub.net/music-license-thank-you")
+CLIENT_BACK_URL = os.getenv("CLIENT_BACK_URL", BASE_URL).rstrip("/")
 
 ECPAY_MODE = os.getenv("ECPAY_MODE", "test").lower().strip()
 ECPAY_MERCHANT_ID = os.getenv("ECPAY_MERCHANT_ID", "2000132")
@@ -232,9 +239,9 @@ def init_db() -> None:
             """
         )
 
-        # 舊 DB 若已存在但缺欄位，補欄位
-        columns = [r["name"] for r in conn.execute("PRAGMA table_info(tracks)").fetchall()]
-        if "price_twd" not in columns:
+        # 舊 DB 欄位補強
+        track_columns = [r["name"] for r in conn.execute("PRAGMA table_info(tracks)").fetchall()]
+        if "price_twd" not in track_columns:
             conn.execute("ALTER TABLE tracks ADD COLUMN price_twd INTEGER NOT NULL DEFAULT 30")
 
         order_columns = [r["name"] for r in conn.execute("PRAGMA table_info(orders)").fetchall()]
@@ -299,9 +306,13 @@ def seed_test_tracks() -> None:
 
     with db() as conn:
         for t in test_tracks:
-            exists = conn.execute("SELECT track_id FROM tracks WHERE track_id = ?", (t["track_id"],)).fetchone()
+            exists = conn.execute(
+                "SELECT track_id FROM tracks WHERE track_id = ?",
+                (t["track_id"],),
+            ).fetchone()
             if exists:
                 continue
+
             conn.execute(
                 """
                 INSERT INTO tracks (
@@ -311,9 +322,18 @@ def seed_test_tracks() -> None:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    t["track_id"], t["title"], t["mood"], t["genre"], t["duration_seconds"],
-                    t["preview_url"], t["download_url"], t["price_usd"], t["price_twd"],
-                    t["license_type"], 1, now_iso(),
+                    t["track_id"],
+                    t["title"],
+                    t["mood"],
+                    t["genre"],
+                    t["duration_seconds"],
+                    t["preview_url"],
+                    t["download_url"],
+                    t["price_usd"],
+                    t["price_twd"],
+                    t["license_type"],
+                    1,
+                    now_iso(),
                 ),
             )
 
@@ -352,6 +372,8 @@ def ecpay_urlencode(value: str) -> str:
     """綠界 CheckMacValue 專用 URL encode。"""
     encoded = quote_plus(str(value), safe="-_.!*()")
     encoded = encoded.lower()
+
+    # 綠界規格常見替換
     replacements = {
         "%2d": "-",
         "%5f": "_",
@@ -382,7 +404,7 @@ def verify_ecpay_check_mac(params: dict) -> bool:
     return received == expected
 
 
-def make_merchant_trade_no(order_id: str) -> str:
+def make_merchant_trade_no() -> str:
     """
     綠界 MerchantTradeNo 最長 20 字，且只能英數。
     這裡用 L + 時間 + 隨機碼，避免超長與符號。
@@ -391,7 +413,7 @@ def make_merchant_trade_no(order_id: str) -> str:
 
 
 # ==============================
-# 授權產生
+# 授權產生與查詢
 # ==============================
 
 def issue_license_for_order(order: sqlite3.Row, raw_payment_response: str = "") -> str:
@@ -428,8 +450,26 @@ def issue_license_for_order(order: sqlite3.Row, raw_payment_response: str = "") 
         return license_id
 
 
+def get_license_by_order_id(order_id: str):
+    with db() as conn:
+        lic = conn.execute(
+            "SELECT * FROM licenses WHERE order_id = ?",
+            (order_id,),
+        ).fetchone()
+
+        if not lic:
+            return None, None
+
+        track = conn.execute(
+            "SELECT * FROM tracks WHERE track_id = ?",
+            (lic["track_id"],),
+        ).fetchone()
+
+    return lic, track
+
+
 # ==============================
-# 公開 API
+# 基本 API
 # ==============================
 
 @app.get("/")
@@ -444,6 +484,12 @@ def root():
         "order_endpoint": f"{BASE_URL}/api/order",
         "ecpay_mode": ECPAY_MODE,
     }
+
+
+@app.head("/")
+def root_head():
+    """避免 Render 健康檢查 HEAD / 顯示 405。"""
+    return PlainTextResponse("")
 
 
 @app.get("/license.json")
@@ -463,10 +509,15 @@ def license_json():
             "Open checkout_url",
             "Pay on ECPay",
             "ECPay notifies /api/ecpay/return",
-            "License is issued automatically"
+            "User returns to /order-result/{order_id}",
+            "License is issued automatically",
         ],
     }
 
+
+# ==============================
+# 曲庫 API
+# ==============================
 
 @app.post("/api/tracks", response_model=TrackOut)
 def create_track(track: TrackCreate):
@@ -529,12 +580,14 @@ def list_tracks(mood: Optional[str] = None, genre: Optional[str] = None):
     init_db()
     sql = "SELECT * FROM tracks WHERE is_active = 1"
     params = []
+
     if mood:
         sql += " AND mood LIKE ?"
         params.append(f"%{mood}%")
     if genre:
         sql += " AND genre LIKE ?"
         params.append(f"%{genre}%")
+
     sql += " ORDER BY created_at DESC"
 
     with db() as conn:
@@ -547,16 +600,20 @@ def get_track(track_id: str):
     return row_to_track(get_track_or_404(track_id))
 
 
+# ==============================
+# 訂單 API
+# ==============================
+
 @app.post("/api/order", response_model=OrderOut)
 def create_order(payload: OrderCreate):
     init_db()
     track = get_track_or_404(payload.track_id)
 
     order_id = "LM-" + datetime.now().strftime("%Y%m%d") + "-" + uuid.uuid4().hex[:8].upper()
-    merchant_trade_no = make_merchant_trade_no(order_id)
+    merchant_trade_no = make_merchant_trade_no()
     amount_twd = int(track["price_twd"])
     checkout_url = f"{BASE_URL}/checkout/{order_id}"
-    license_preview_url = f"{BASE_URL}/license-preview/{order_id}"
+    license_preview_url = f"{BASE_URL}/order-result/{order_id}"
     created_at = now_iso()
 
     with db() as conn:
@@ -605,6 +662,10 @@ def get_order(order_id: str):
     return dict(row)
 
 
+# ==============================
+# 綠界付款頁
+# ==============================
+
 @app.get("/checkout/{order_id}", response_class=HTMLResponse)
 def checkout(order_id: str):
     """開啟這個網址會自動送出表單到綠界付款頁。"""
@@ -622,7 +683,7 @@ def checkout(order_id: str):
             f"""
             <h2>此訂單已付款</h2>
             <p>Order ID: {order_id}</p>
-            <p><a href="{BASE_URL}/api/order/{order_id}">查看訂單</a></p>
+            <p><a href="{BASE_URL}/order-result/{order_id}">查看授權結果</a></p>
             """
         )
 
@@ -638,9 +699,10 @@ def checkout(order_id: str):
         "TradeDesc": trade_desc,
         "ItemName": item_name,
         "ReturnURL": f"{BASE_URL}/api/ecpay/return",
+        "OrderResultURL": f"{BASE_URL}/order-result/{order_id}",
         "ChoosePayment": "ALL",
         "EncryptType": 1,
-        "ClientBackURL": CLIENT_BACK_URL,
+        "ClientBackURL": f"{BASE_URL}/order-result/{order_id}",
         "CustomField1": order_id,
         "CustomField2": order["buyer_email"],
     }
@@ -682,6 +744,159 @@ def checkout(order_id: str):
         """
     )
 
+
+# ==============================
+# 付款結果頁
+# ==============================
+
+@app.api_route("/order-result/{order_id}", methods=["GET", "POST"], response_class=HTMLResponse)
+async def order_result(order_id: str, request: Request):
+    """
+    付款完成後顯示結果頁。
+    - GET：給 ClientBackURL 或手動打開使用
+    - POST：給綠界 OrderResultURL 前台回傳使用
+    """
+    posted_params = {}
+
+    if request.method == "POST":
+        form = await request.form()
+        posted_params = dict(form)
+
+        # 前台回傳也嘗試補一次付款狀態，避免 ReturnURL 比前台頁面慢到。
+        if posted_params:
+            rtn_code = str(posted_params.get("RtnCode", ""))
+            trade_no = posted_params.get("TradeNo", "")
+
+            if rtn_code == "1" and verify_ecpay_check_mac(posted_params):
+                with db() as conn:
+                    order = conn.execute(
+                        "SELECT * FROM orders WHERE order_id = ?",
+                        (order_id,),
+                    ).fetchone()
+
+                    if order and order["status"] != "paid":
+                        conn.execute(
+                            """
+                            UPDATE orders
+                            SET status = ?, paid_at = ?, payment_provider = ?, transaction_id = ?, raw_payment_response = ?
+                            WHERE order_id = ?
+                            """,
+                            ("paid", now_iso(), "ecpay", trade_no, str(posted_params), order_id),
+                        )
+
+                with db() as conn:
+                    paid_order = conn.execute(
+                        "SELECT * FROM orders WHERE order_id = ?",
+                        (order_id,),
+                    ).fetchone()
+                    if paid_order:
+                        issue_license_for_order(paid_order, raw_payment_response=str(posted_params))
+
+    with db() as conn:
+        order = conn.execute(
+            "SELECT * FROM orders WHERE order_id = ?",
+            (order_id,),
+        ).fetchone()
+
+    if not order:
+        return HTMLResponse(
+            f"""
+            <!doctype html>
+            <html lang="zh-Hant">
+            <head><meta charset="utf-8"><title>找不到訂單</title></head>
+            <body style="font-family:system-ui;padding:40px;background:#faf7ef;">
+              <div style="max-width:720px;margin:auto;background:#fff;padding:28px;border-radius:24px;">
+                <h1>找不到訂單</h1>
+                <p>Order ID：{order_id}</p>
+                <p>如果剛剛重新部署過 Render，免費版 SQLite 可能已重置。</p>
+                <p><a href="{BASE_URL}/docs">回 API 文件</a></p>
+              </div>
+            </body>
+            </html>
+            """,
+            status_code=404,
+        )
+
+    lic, track = get_license_by_order_id(order_id)
+
+    if order["status"] == "paid" and lic:
+        download_url = track["download_url"] if track else "#"
+        title = track["title"] if track else order["track_id"]
+        license_url = f"{BASE_URL}/api/license/{lic['license_id']}"
+        verify_url = f"{BASE_URL}/api/license/verify/{lic['license_id']}"
+
+        return HTMLResponse(
+            f"""
+            <!doctype html>
+            <html lang="zh-Hant">
+            <head>
+              <meta charset="utf-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>付款成功｜音樂授權已建立</title>
+              <style>
+                body {{font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#faf7ef;color:#28231f;padding:40px;}}
+                .card {{max-width:760px;margin:auto;background:#fff;border:1px solid #e8dfd3;border-radius:26px;padding:30px;box-shadow:0 18px 60px rgba(91,66,39,.1);}}
+                .ok {{display:inline-block;background:#eaf7ef;color:#2f7d57;padding:7px 12px;border-radius:999px;font-weight:800;}}
+                .btn {{display:inline-flex;margin:8px 8px 0 0;padding:12px 16px;border-radius:14px;background:#b88952;color:#fff;text-decoration:none;font-weight:800;}}
+                .btn.secondary {{background:#fff;color:#7a5734;border:1px solid #e8dfd3;}}
+                code {{background:#f3eadc;padding:3px 6px;border-radius:7px;}}
+              </style>
+            </head>
+            <body>
+              <div class="card">
+                <span class="ok">付款成功</span>
+                <h1>音樂授權已建立</h1>
+                <p><strong>曲目：</strong>{title}</p>
+                <p><strong>Order ID：</strong><code>{order_id}</code></p>
+                <p><strong>License ID：</strong><code>{lic['license_id']}</code></p>
+                <p><strong>授權 Email：</strong>{lic['buyer_email']}</p>
+                <p><strong>授權狀態：</strong>{lic['status']}</p>
+
+                <a class="btn" href="{download_url}" target="_blank" rel="noopener">下載音樂檔</a>
+                <a class="btn secondary" href="{license_url}" target="_blank" rel="noopener">查看授權 JSON</a>
+                <a class="btn secondary" href="{verify_url}" target="_blank" rel="noopener">查驗授權</a>
+
+                <p style="margin-top:22px;color:#756f68;font-size:14px;">
+                  請保存此頁或 License ID。正式版可再加上自動寄 Email 與 PDF 授權書。
+                </p>
+              </div>
+            </body>
+            </html>
+            """
+        )
+
+    return HTMLResponse(
+        f"""
+        <!doctype html>
+        <html lang="zh-Hant">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>等待付款確認</title>
+          <meta http-equiv="refresh" content="5">
+          <style>
+            body {{font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#faf7ef;color:#28231f;padding:40px;}}
+            .card {{max-width:720px;margin:auto;background:#fff;border:1px solid #e8dfd3;border-radius:26px;padding:30px;box-shadow:0 18px 60px rgba(91,66,39,.1);}}
+            code {{background:#f3eadc;padding:3px 6px;border-radius:7px;}}
+          </style>
+        </head>
+        <body>
+          <div class="card">
+            <h1>等待付款確認中</h1>
+            <p>Order ID：<code>{order_id}</code></p>
+            <p>目前狀態：<code>{order['status']}</code></p>
+            <p>頁面會每 5 秒自動重新整理。若你剛剛完成付款，請稍等幾秒。</p>
+            <p><a href="{BASE_URL}/api/order/{order_id}" target="_blank">查看訂單 JSON</a></p>
+          </div>
+        </body>
+        </html>
+        """
+    )
+
+
+# ==============================
+# 綠界背景通知
+# ==============================
 
 @app.post("/api/ecpay/return", response_class=PlainTextResponse)
 async def ecpay_return(request: Request):
@@ -731,14 +946,17 @@ async def ecpay_return(request: Request):
             )
             return PlainTextResponse("1|OK")
 
-    # 重新讀取已付款訂單，發授權
     with db() as conn:
-        paid_order = conn.execute("SELECT * FROM orders WHERE order_id = ?", (custom_order_id,)).fetchone()
+        paid_order = conn.execute("SELECT * FROM orders WHERE order_id = ?", (order["order_id"],)).fetchone()
         if paid_order:
             issue_license_for_order(paid_order, raw_payment_response=str(params))
 
     return PlainTextResponse("1|OK")
 
+
+# ==============================
+# 手動測試付款
+# ==============================
 
 @app.post("/api/payment/manual-test")
 def manual_payment_test(order_id: str = Form(...)):
@@ -750,6 +968,7 @@ def manual_payment_test(order_id: str = Form(...)):
         order = conn.execute("SELECT * FROM orders WHERE order_id = ?", (order_id,)).fetchone()
         if not order:
             raise HTTPException(status_code=404, detail="Order not found")
+
         conn.execute(
             """
             UPDATE orders
@@ -761,6 +980,7 @@ def manual_payment_test(order_id: str = Form(...)):
 
     with db() as conn:
         paid_order = conn.execute("SELECT * FROM orders WHERE order_id = ?", (order_id,)).fetchone()
+
     license_id = issue_license_for_order(paid_order)
 
     return {
@@ -769,8 +989,13 @@ def manual_payment_test(order_id: str = Form(...)):
         "license_id": license_id,
         "license_url": f"{BASE_URL}/api/license/{license_id}",
         "verify_url": f"{BASE_URL}/api/license/verify/{license_id}",
+        "order_result_url": f"{BASE_URL}/order-result/{order_id}",
     }
 
+
+# ==============================
+# 授權查詢
+# ==============================
 
 @app.get("/api/license/{license_id}", response_model=LicenseOut)
 def get_license(license_id: str):
