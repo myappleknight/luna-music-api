@@ -11,7 +11,9 @@ How it works
        with publish_at = that week's Monday 00:00 Taiwan time.
   3. The API hides a track until its publish_at, so you can upload weeks ahead
      and every Monday the new tracks appear by themselves.
-  4. Processed files move to wav/ and preview/; elh_catalog.csv is updated.
+  4. Processed files move to wav/ and preview/; elh_catalog.csv is updated,
+     including a suggested YouTube time (same Monday 20:00 / 20:30 / 21:00 Taiwan time).
+  target_count in the plan is a maximum: extra loose files roll into the following weeks.
 
   python scripts/weekly_publish.py --music-dir "C:/Users/myapp/Downloads/Takeout"           # dry run (shows what it would do)
   python scripts/weekly_publish.py --music-dir "C:/Users/myapp/Downloads/Takeout" --apply   # do it
@@ -39,6 +41,14 @@ AUDIO = (".wav",)
 def publish_at(week_start: str) -> str:
     d = datetime.fromisoformat(week_start).replace(tzinfo=TAIPEI)
     return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+YT_SLOTS = ["20:00", "20:30", "21:00"]
+
+
+def youtube_time(week_start: str, slot: int) -> str:
+    """Suggested YouTube release (Taiwan time): the same Monday at 20:00 / 20:30 / 21:00 by order in the week."""
+    return f"{week_start} {YT_SLOTS[slot] if slot < len(YT_SLOTS) else YT_SLOTS[-1]}"
 
 
 def load_plan(path: Path) -> list[dict]:
@@ -99,10 +109,14 @@ def main() -> None:
             if not week:
                 print(f"! {p.parent.name} 不在年度主題表裡，略過 {p.name}")
                 continue
+            if per_week.get(week["week_start"], 0) >= week["target_count"]:
+                print(f"! {week['week_start']} 已達上限 {week['target_count']} 首，略過 {p.name}")
+                continue
         else:
             week = next_open_week()
-        per_week[week["week_start"]] = per_week.get(week["week_start"], 0) + 1
-        files.append((p, week))
+        slot = per_week.get(week["week_start"], 0)
+        per_week[week["week_start"]] = slot + 1
+        files.append((p, week, slot))
 
     if not files:
         print("inbox 裡沒有新的 WAV")
@@ -111,7 +125,7 @@ def main() -> None:
     ffmpeg, ffprobe = tool("ffmpeg", music), tool("ffprobe", music)
     client = r2_client() if args.apply else None
     sql, new_rows = [], []
-    for path, week in files:
+    for path, week, slot in files:
         code = next_code(codes, args.prefix)
         codes.append(code)
         length = probe_seconds(path, ffprobe)
@@ -126,7 +140,8 @@ def main() -> None:
             tags=week.get("tags", ""), keywords=week.get("keywords", ""),
             publish_at=publish_at(week["week_start"]),
         )
-        print(f"{path.name} → {code} · 週 {week['week_start']} {week.get('theme_zh', '')} · {length}s · BPM {bpm} · {key}")
+        yt = youtube_time(week["week_start"], slot)
+        print(f"{path.name} → {code} · 週 {week['week_start']} {week.get('theme_zh', '')} · {length}s · BPM {bpm} · {key} · YT {yt}")
         if not args.apply:
             continue
         wav_dst = music / "wav" / f"{code}.wav"
@@ -136,16 +151,16 @@ def main() -> None:
         upload(client, prev_dst, preview_key(code), "audio/mpeg")
         sql.append(upsert_sql(t))
         shutil.move(str(path), wav_dst)
-        new_rows.append([code, zh, en, t.primary_context, t.theme, "active", t.publish_at, week["week_start"]])
+        new_rows.append([code, zh, en, t.primary_context, t.theme, "active", t.publish_at, week["week_start"], yt])
 
     if not args.apply:
         print("（試跑，沒有上傳。確認無誤後加 --apply）")
         return
 
     run_d1(sql)
-    header = ["code", "title_zh", "title_en", "primary_context", "theme", "status", "publish_at", "theme_week"]
+    header = ["code", "title_zh", "title_en", "primary_context", "theme", "status", "publish_at", "theme_week", "youtube_at"]
     write_header = not catalog_path.exists()
-    if catalog and "theme_week" not in catalog[0]:
+    if catalog and "youtube_at" not in catalog[0]:
         # upgrade the catalog file written by import_existing.py
         with open(catalog_path, "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f)

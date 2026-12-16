@@ -93,9 +93,9 @@ def main() -> None:
     (out / "initial.sql").write_text("\n".join(sql) + "\n", encoding="utf-8")
     with open(music / "elh_catalog.csv", "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
-        w.writerow(["code", "title_zh", "title_en", "primary_context", "theme", "status", "publish_at", "theme_week"])
+        w.writerow(["code", "title_zh", "title_en", "primary_context", "theme", "status", "publish_at", "theme_week", "youtube_at"])
         for t in catalog:
-            w.writerow([t.code, t.title_zh, t.title_en, t.primary_context, t.theme, t.status, t.publish_at, ""])
+            w.writerow([t.code, t.title_zh, t.title_en, t.primary_context, t.theme, t.status, t.publish_at, "", ""])
     print(f"{len(sql)} tracks → seed/initial.sql, elh_catalog.csv")
     for p in problems:
         print("  !", p)
