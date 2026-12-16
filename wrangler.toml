@@ -8,19 +8,19 @@ TERMS_VERSION = "2026-12"
 DAILY_LICENSE_LIMIT = "100"
 DOWNLOAD_TTL_SECONDS = "900"
 
-# wrangler d1 create elh-music  → 把回傳的 database_id 貼到這裡
+# wrangler d1 create elh-music  ???��??��? database_id 貼到?�裡
 [[d1_databases]]
 binding = "DB"
 database_name = "elh-music"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "a81c5391-9ca9-49ac-9438-3c1eb06e18a5"
 migrations_dir = "migrations"
 
-# wrangler r2 bucket create elh-music-private（不要開 r2.dev 公開網址）
+# wrangler r2 bucket create elh-music-private（�?要�? r2.dev ?��?網�?�?
 [[r2_buckets]]
 binding = "MUSIC"
 bucket_name = "elh-music-private"
 
-# 機密值用 wrangler secret put 設定，不要寫進這個檔案：
-#   DOWNLOAD_SECRET       下載連結簽章用的隨機字串（至少 32 字元）
-#   PADDLE_WEBHOOK_SECRET Paddle 後台 Notification 的 secret key
-#   ADMIN_TOKEN           手動開通帳號用（至少 32 字元）
+# 機�??�用 wrangler secret put 設�?，�?要寫?�這個�?案�?
+#   DOWNLOAD_SECRET       下�????簽�??��??��?字串（至�?32 字�?�?
+#   PADDLE_WEBHOOK_SECRET Paddle 後台 Notification ??secret key
+#   ADMIN_TOKEN           ?��??�通帳?�用（至�?32 字�?�?
