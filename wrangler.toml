@@ -1,0 +1,25 @@
+name = "elh-music-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+BRAND = "ELH"
+TERMS_VERSION = "2026-12"
+DAILY_LICENSE_LIMIT = "100"
+DOWNLOAD_TTL_SECONDS = "900"
+
+# wrangler d1 create elh-music  → 把回傳的 database_id 貼到這裡
+[[d1_databases]]
+binding = "DB"
+database_name = "elh-music"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# wrangler r2 bucket create elh-music-private（不要開 r2.dev 公開網址）
+[[r2_buckets]]
+binding = "MUSIC"
+bucket_name = "elh-music-private"
+
+# 機密值用 wrangler secret put 設定，不要寫進這個檔案：
+#   DOWNLOAD_SECRET       下載連結簽章用的隨機字串（至少 32 字元）
+#   PADDLE_WEBHOOK_SECRET Paddle 後台 Notification 的 secret key
