@@ -23,6 +23,7 @@ ELH 音樂授權訂閱服務的 API：訂閱期間可以無限取得授權（授
 | GET | `/v1/licenses/{id}/verify` | 公開查驗授權（JSON） |
 | GET | `/v1/licenses/{id}/certificate` | 可列印的授權證明（HTML） |
 | POST | `/webhooks/paddle` | Paddle 訂閱事件 |
+| POST | `/admin/accounts/{id 或 email}/status` | `{"status":"active","until":"2027-12-31"}` 手動開通（Paddle 核准前可用），需 `ADMIN_TOKEN` |
 
 驗證方式：`Authorization: Bearer elh_live_…`。資料庫只存 API Key 的 SHA-256 雜湊值。
 曲目在 `publish_at` 之前不會出現在 API，所以可以提早上傳，時間到了自動上架。
@@ -30,6 +31,8 @@ ELH 音樂授權訂閱服務的 API：訂閱期間可以無限取得授權（授
 條款草案：[docs/LICENSE-TERMS.md](docs/LICENSE-TERMS.md)
 
 ## 第一次部署
+
+Windows 一鍵版：`powershell -ExecutionPolicy Bypass -File scripts\setup_cloudflare.ps1`（登入 Cloudflare 一次，其餘自動完成）。手動步驟：
 
 ```bash
 npm install
@@ -39,6 +42,7 @@ npx wrangler r2 bucket create elh-music-private   # 不要開 r2.dev 公開網�
 npm run db:migrate:remote
 npx wrangler secret put DOWNLOAD_SECRET      # 隨機長字串
 npx wrangler secret put PADDLE_WEBHOOK_SECRET
+npx wrangler secret put ADMIN_TOKEN          # 手動開通帳號用
 npm run deploy
 ```
 

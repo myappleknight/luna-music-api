@@ -9,3 +9,4 @@ dist/
 cookies.txt
 seed/
 __pycache__/
+scripts/.admin-token.txt

@@ -2,7 +2,7 @@ import { authenticate, canLicense, createAccount, rotateKey } from "./auth";
 import { certificateHtml, downloadLink, findLicense, issueLicense, maskEmail, presentLicense, LicenseRow } from "./licenses";
 import { handlePaddleWebhook } from "./paddle";
 import { facets, getTrack, present, searchTracks, TrackRow } from "./tracks";
-import { Env, HttpError, json, verifyDownload } from "./util";
+import { Env, HttpError, json, safeEqual, sha256Hex, verifyDownload } from "./util";
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -148,6 +148,28 @@ async function route(request: Request, env: Env): Promise<Response> {
     const claims = await verifyDownload(env.DOWNLOAD_SECRET, match[1]);
     const name = claims.key.split("/").pop() ?? "track.wav";
     return streamObject(env, claims.key, request, name, "private, no-store");
+  }
+
+  // ---------- admin (manual activation, e.g. before Paddle is approved) ----------
+  if (m === "POST" && (match = path.match(/^\/admin\/accounts\/([^/]+)\/status$/))) {
+    const token = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
+    if (!env.ADMIN_TOKEN || token.length < 32 || !safeEqual(await sha256Hex(token), await sha256Hex(env.ADMIN_TOKEN))) {
+      throw new HttpError(401, "unauthorized", "Admin token required.");
+    }
+    const body = await readJson<{ status?: string; until?: string }>(request);
+    if (!["active", "inactive", "canceled", "past_due"].includes(body.status ?? "")) {
+      throw new HttpError(400, "invalid_status", "status must be active, inactive, canceled or past_due.");
+    }
+    if (body.until && Number.isNaN(Date.parse(body.until))) throw new HttpError(400, "invalid_until", "until must be a date.");
+    const key = decodeURIComponent(match[1]);
+    const res = await env.DB.prepare(
+      `UPDATE accounts SET status = ?, provider = COALESCE(provider, 'manual'),
+         current_period_end = COALESCE(?, current_period_end) WHERE id = ? OR email = ?`,
+    )
+      .bind(body.status, body.until ? new Date(body.until).toISOString().replace(/\.\d{3}Z$/, "Z") : null, key, key.toLowerCase())
+      .run();
+    if (!res.meta.changes) throw new HttpError(404, "account_not_found", "Account not found.");
+    return json({ ok: true });
   }
 
   // ---------- payments ----------

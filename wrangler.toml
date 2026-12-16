@@ -23,3 +23,4 @@ bucket_name = "elh-music-private"
 # 機密值用 wrangler secret put 設定，不要寫進這個檔案：
 #   DOWNLOAD_SECRET       下載連結簽章用的隨機字串（至少 32 字元）
 #   PADDLE_WEBHOOK_SECRET Paddle 後台 Notification 的 secret key
+#   ADMIN_TOKEN           手動開通帳號用（至少 32 字元）

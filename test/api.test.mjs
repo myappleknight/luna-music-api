@@ -46,6 +46,7 @@ before(async () => {
     DAILY_LICENSE_LIMIT: "2",
     DOWNLOAD_SECRET: "test-download-secret-0123456789abcdef",
     PADDLE_WEBHOOK_SECRET: PADDLE_SECRET,
+    ADMIN_TOKEN: "admin-token-0123456789abcdef0123456789",
   };
   server = spawn("npx", ["wrangler", "dev", "--local", "--port", String(PORT), "--persist-to", STATE,
     ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], { stdio: "ignore", detached: true });
@@ -130,4 +131,13 @@ test("full subscription → license → download flow", async () => {
 test("webhook rejects bad signatures", async () => {
   const res = await call("/webhooks/paddle", { method: "POST", body: "{}", headers: { "paddle-signature": `ts=${Math.floor(Date.now()/1000)};h1=deadbeef` } });
   assert.equal(res.status, 401);
+});
+
+test("admin can activate an account manually", async () => {
+  const { api_key } = await (await call("/v1/accounts", { method: "POST", body: JSON.stringify({ email: "early@example.com" }) })).json();
+  const body = JSON.stringify({ status: "active", until: "2099-01-01" });
+  assert.equal((await call("/admin/accounts/early@example.com/status", { method: "POST", body, headers: { authorization: "Bearer wrong-token-wrong-token-wrong-token" } })).status, 401);
+  const ok = await call("/admin/accounts/early@example.com/status", { method: "POST", body, headers: { authorization: "Bearer admin-token-0123456789abcdef0123456789" } });
+  assert.equal(ok.status, 200);
+  assert.equal((await (await call("/v1/me", auth(api_key))).json()).can_license, true);
 });

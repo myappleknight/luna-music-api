@@ -7,6 +7,7 @@ export interface Env {
   DOWNLOAD_TTL_SECONDS: string;
   DOWNLOAD_SECRET: string;
   PADDLE_WEBHOOK_SECRET?: string;
+  ADMIN_TOKEN?: string;
 }
 
 export class HttpError extends Error {
