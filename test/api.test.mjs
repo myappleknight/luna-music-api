@@ -151,3 +151,15 @@ test("subscription page renders for browsers", async () => {
   const api = await (await call("/", { headers: { accept: "application/json" } })).json();
   assert.equal(api.version, "4.0");
 });
+
+test("legal pages required by Paddle are public and linked", async () => {
+  for (const [path, word] of [["/terms", "Terms of Service"], ["/privacy", "Privacy Policy"], ["/refund", "14-day"]]) {
+    const res = await call(path);
+    assert.equal(res.status, 200, path);
+    const html = await res.text();
+    assert.match(html, new RegExp(word));
+    assert.match(html, /Paddle/);
+  }
+  const page = await (await call("/subscribe")).text();
+  for (const p of ["/terms", "/privacy", "/refund"]) assert.match(page, new RegExp(`href="${p}"`));
+});

@@ -1,4 +1,5 @@
 import { Env } from "./util";
+import { legalFooter } from "./legal";
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -54,7 +55,7 @@ pre{background:#1d1d1f;color:#f5f5f7;border-radius:10px;padding:14px;overflow:au
     <label for="email">Email</label>
     <input id="email" type="email" required autocomplete="email" placeholder="you@example.com">
     <button id="go" type="submit">${paddleReady ? "訂閱並付款" : "建立帳號"}</button>
-    <p class="note">付款由 Paddle 處理，含各國稅金。</p>
+    <p class="note">付款由 Paddle 處理，含各國稅金。訂閱即表示同意<a href="/terms">服務條款</a>，14 天內可<a href="/refund">全額退款</a>。</p>
     <p id="msg" class="note err" hidden></p>
   </form>
 
@@ -71,6 +72,7 @@ curl -X POST -H "Authorization: Bearer elh_live_…" \\
      -H "content-type: application/json" -d '{"project":"My vlog"}' \\
      "${"${location}"}v1/tracks/NM-RLX-001/license"</pre>
 <p class="note">完整 API 說明與授權條款：<a href="https://github.com/myappleknight/luna-music-api#readme">文件</a>。曲目以 Suno 付費方案創作並可商用，禁止單獨轉售、登記 Content ID 及用於訓練 AI。</p>
+${legalFooter(env)}
 </main>
 <script>
 const CFG = ${config};
