@@ -12,9 +12,15 @@ $log = Join-Path $MusicDir "logs\weekly_publish.log"
 New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
 "==== $(Get-Date -Format s)" | Add-Content $log
 
-# 1. 取得 GitHub 上已合併的最新版本（只快轉，不會覆蓋本機修改）
+# 1. 取得 GitHub main 上已合併的最新版本（只快轉；本機有未提交修改時略過，不會覆蓋）
 $before = git rev-parse HEAD
-git pull --ff-only *>> $log
+if (-not (git status --porcelain)) {
+  git fetch origin main *>> $log
+  git checkout main *>> $log
+  git merge --ff-only origin/main *>> $log
+} else {
+  "本機有未提交的修改，略過程式更新" | Add-Content $log
+}
 $after = git rev-parse HEAD
 if ($before -ne $after) {
   "程式已更新 $before -> $after，部署中" | Add-Content $log
