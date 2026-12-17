@@ -7,6 +7,12 @@ BRAND = "ELH"
 TERMS_VERSION = "2026-12"
 DAILY_LICENSE_LIMIT = "100"
 DOWNLOAD_TTL_SECONDS = "900"
+PRICE_LABEL = "USD 12 / 年"
+CONTACT_URL = "https://forms.gle/yA9vYQFa17NTRVqVA"
+# Paddle（公開值，可寫在這裡）：client-side token（live_ 開頭）與年繳價格 ID（pri_ 開頭）
+PADDLE_ENV = "production"
+PADDLE_CLIENT_TOKEN = "live_457ec937a26736a32d5758f70f8"
+PADDLE_PRICE_ID = "pri_01ma316jj5ex3kv9ywafr3s3kw"
 
 # wrangler d1 create elh-music  → 把回傳的 database_id 貼到這裡
 [[d1_databases]]
