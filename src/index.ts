@@ -2,6 +2,7 @@ import { authenticate, canLicense, createAccount, rotateKey } from "./auth";
 import { certificateHtml, downloadLink, findLicense, issueLicense, maskEmail, presentLicense, LicenseRow } from "./licenses";
 import { handlePaddleWebhook } from "./paddle";
 import { subscribePage } from "./page";
+import { legalPage } from "./legal";
 import { facets, getTrack, present, searchTracks, TrackRow } from "./tracks";
 import { Env, HttpError, json, safeEqual, sha256Hex, verifyDownload } from "./util";
 
@@ -47,6 +48,11 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (m === "OPTIONS") return new Response(null, { headers: CORS });
 
+  if (m === "GET" && (path === "/terms" || path === "/privacy" || path === "/refund")) {
+    return new Response(legalPage(env, path), {
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
+    });
+  }
   if (m === "GET" && (path === "/subscribe" || (path === "/" && request.headers.get("accept")?.includes("text/html")))) {
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM tracks WHERE status = 'active' AND publish_at <= ?")
       .bind(new Date().toISOString())
