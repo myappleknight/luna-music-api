@@ -66,7 +66,7 @@ python scripts/import_existing.py --music-dir "C:/Users/myapp/Downloads/Takeout"
 3. `scripts/weekly_publish.py` 會自動：編號（NM-RLX-258…）、量長度、分析 BPM 與調性（有裝 librosa 時）、做 25 秒試聽、套用該週主題分類、上傳到私有 R2、寫入 D1，並設定在那週週一 00:00（台灣時間）上架。
    - 某週已達曲數上限時，直接放的檔案會順延到下一週；指定週次資料夾裡多出來的檔案會略過並提示。
    - `elh_catalog.csv` 會記下建議的 YouTube 發佈時間：同一個週一 20:00、20:30、21:00（依該週順序）。YouTube 上傳仍需手動或另外排程。
-4. 用 Windows 工作排程器每週自動執行 [`scripts/run_weekly.ps1`](scripts/run_weekly.ps1)，紀錄在 `Takeout\logs\weekly_publish.log`。
+4. 用 Windows 工作排程器每週自動執行 [`scripts/run_weekly.ps1`](scripts/run_weekly.ps1)，紀錄在 `Takeout\logs\weekly_publish.log`。它也會先拉 GitHub 上已合併的新版本，有更新就自動套用資料庫變更並重新部署，所以合併 PR 後最晚當週日就會上線。
 
 ```powershell
 python scripts/weekly_publish.py --music-dir "C:/Users/myapp/Downloads/Takeout"           # 試跑，看會怎麼分類

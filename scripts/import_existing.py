@@ -69,7 +69,7 @@ def main() -> None:
             musical_key=(r.get("Key") or "").strip() or None,
             energy=to_int(r.get("Energy", "")),
             length_sec=length,
-            duration_class=(r.get("Duration_Class") or "").strip() or duration_class(length),
+            duration_class=duration_class(length) or (r.get("Duration_Class") or "").strip(),
             primary_context=r.get("Primary_Context", "").strip(),
             moods=r.get("Mood", "").strip(),
             instruments=r.get("Instrument", "").strip(),
