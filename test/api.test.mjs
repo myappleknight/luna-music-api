@@ -141,3 +141,13 @@ test("admin can activate an account manually", async () => {
   assert.equal(ok.status, 200);
   assert.equal((await (await call("/v1/me", auth(api_key))).json()).can_license, true);
 });
+
+test("subscription page renders for browsers", async () => {
+  const res = await call("/", { headers: { accept: "text/html" } });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /授權吃到飽/);
+  assert.match(html, /建立帳號/); // Paddle not configured in tests → manual activation flow
+  const api = await (await call("/", { headers: { accept: "application/json" } })).json();
+  assert.equal(api.version, "4.0");
+});

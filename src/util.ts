@@ -8,6 +8,11 @@ export interface Env {
   DOWNLOAD_SECRET: string;
   PADDLE_WEBHOOK_SECRET?: string;
   ADMIN_TOKEN?: string;
+  PADDLE_ENV?: string;
+  PADDLE_CLIENT_TOKEN?: string;
+  PADDLE_PRICE_ID?: string;
+  PRICE_LABEL?: string;
+  CONTACT_URL?: string;
 }
 
 export class HttpError extends Error {
