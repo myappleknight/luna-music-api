@@ -12,7 +12,7 @@ DOWNLOAD_TTL_SECONDS = "900"
 [[d1_databases]]
 binding = "DB"
 database_name = "elh-music"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "a81c5391-9ca9-49ac-9438-3c1eb06e18a5"
 migrations_dir = "migrations"
 
 # wrangler r2 bucket create elh-music-private（不要開 r2.dev 公開網址）

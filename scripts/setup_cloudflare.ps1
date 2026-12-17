@@ -10,7 +10,7 @@ npx wrangler whoami 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) { npx wrangler login }
 
 # D1
-$toml = Get-Content wrangler.toml -Raw
+$toml = Get-Content wrangler.toml -Raw -Encoding UTF8
 if ($toml -match "REPLACE_WITH_D1_DATABASE_ID") {
   $out = npx wrangler d1 create elh-music 2>&1 | Out-String
   if ($out -notmatch '"?database_id"?\s*[=:]\s*"([0-9a-f-]{36})"') {
@@ -18,7 +18,8 @@ if ($toml -match "REPLACE_WITH_D1_DATABASE_ID") {
     if ($out -notmatch '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})') { throw "找不到 D1 database_id：`n$out" }
   }
   $id = $Matches[1]
-  ($toml -replace "REPLACE_WITH_D1_DATABASE_ID", $id) | Set-Content wrangler.toml -NoNewline
+  # 以 UTF-8（無 BOM）寫回，避免 Windows PowerShell 5 把中文註解寫成亂碼
+  [IO.File]::WriteAllText((Resolve-Path wrangler.toml), ($toml -replace "REPLACE_WITH_D1_DATABASE_ID", $id), (New-Object Text.UTF8Encoding $false))
   Write-Host "D1 database_id = $id（已寫入 wrangler.toml，記得 commit）"
 }
 npx wrangler d1 migrations apply elh-music --remote
