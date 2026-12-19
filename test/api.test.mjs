@@ -118,10 +118,13 @@ test("full subscription → license → download flow", async () => {
   assert.equal((await call("/v1/tracks/NM-RLX-002/license", auth(api_key, { method: "POST" }))).status, 201);
   assert.equal((await call("/v1/tracks/NM-RLX-002/license", auth(api_key, { method: "POST" }))).status, 429);
 
-  // cancelled and period over → no new licenses, but old ones still re-download
+  // cancelled immediately (Paddle sends no billing period, only canceled_at) → access ends now,
+  // no new licenses, but old ones still re-download
   await paddle({ event_id: "evt_2", event_type: "subscription.canceled",
-    data: { id: "sub_1", status: "canceled", current_billing_period: null } });
-  sql("UPDATE accounts SET current_period_end = '2020-01-01T00:00:00Z'");
+    data: { id: "sub_1", status: "canceled", current_billing_period: null, canceled_at: new Date(Date.now() - 1000).toISOString() } });
+  const after = await (await call("/v1/me", auth(api_key))).json();
+  assert.equal(after.status, "canceled");
+  assert.equal(after.can_license, false);
   sql(`DELETE FROM licenses WHERE id != '${license.id}'`);
   assert.equal((await call("/v1/tracks/NM-RLX-002/license", auth(api_key, { method: "POST" }))).status, 402);
   const again = await call(`/v1/licenses/${license.id}/download`, auth(api_key, { method: "POST" }));
