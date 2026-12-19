@@ -1,7 +1,8 @@
 import { authenticate, canLicense, createAccount, rotateKey } from "./auth";
 import { certificateHtml, downloadLink, findLicense, issueLicense, maskEmail, presentLicense, LicenseRow } from "./licenses";
 import { handlePaddleWebhook } from "./paddle";
-import { subscribePage } from "./page";
+import { pickLang, subscribePage } from "./page";
+import { llmsTxt, openApiSpec, robotsTxt, sitemapXml } from "./discovery";
 import { legalPage } from "./legal";
 import { facets, getTrack, present, searchTracks, TrackRow } from "./tracks";
 import { Env, HttpError, json, safeEqual, sha256Hex, verifyDownload } from "./util";
@@ -53,18 +54,38 @@ async function route(request: Request, env: Env): Promise<Response> {
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
     });
   }
+  // ---------- discovery (English, for developers, search engines and AI agents) ----------
+  const text = (body: string, type: string) =>
+    new Response(body, { headers: { "content-type": `${type}; charset=utf-8`, "cache-control": "public, max-age=3600" } });
+  if (m === "GET" && (path === "/llms.txt" || path === "/.well-known/llms.txt")) return text(llmsTxt(env, base), "text/plain");
+  if (m === "GET" && (path === "/openapi.json" || path === "/.well-known/openapi.json" || path === "/v1/openapi.json")) {
+    return json(openApiSpec(env, base), 200, { "cache-control": "public, max-age=3600" });
+  }
+  if (m === "GET" && path === "/robots.txt") return text(robotsTxt(base), "text/plain");
+  if (m === "GET" && path === "/sitemap.xml") return text(sitemapXml(base), "application/xml");
+
   if (m === "GET" && (path === "/subscribe" || (path === "/" && request.headers.get("accept")?.includes("text/html")))) {
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM tracks WHERE status = 'active' AND publish_at <= ?")
       .bind(new Date().toISOString())
       .first<{ n: number }>();
-    return new Response(subscribePage(env, { tracks: n?.n ?? 0 }), {
-      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
+    const explicit = url.searchParams.has("lang");
+    return new Response(subscribePage(env, { tracks: n?.n ?? 0 }, pickLang(request, url), base), {
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "public, max-age=300",
+        "content-language": pickLang(request, url) === "zh" ? "zh-Hant" : "en",
+        ...(explicit ? {} : { vary: "Accept-Language" }),
+      },
     });
   }
   if (path === "/" || path === "/v1") {
     return json({
       name: `${env.BRAND} Music License API`,
       version: "4.0",
+      description: "Royalty-free instrumental music catalog with unlimited commercial licensing by subscription.",
+      openapi: `${base}/openapi.json`,
+      llms_txt: `${base}/llms.txt`,
+      subscribe: `${base}/subscribe?lang=en`,
       docs: "https://github.com/myappleknight/luna-music-api#readme",
       terms_version: env.TERMS_VERSION,
     });
