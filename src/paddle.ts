@@ -29,6 +29,7 @@ interface PaddleEvent {
     customer_id?: string;
     custom_data?: { account_id?: string } | null;
     current_billing_period?: { ends_at?: string } | null;
+    canceled_at?: string | null;
   };
 }
 
@@ -56,7 +57,11 @@ export async function handlePaddleWebhook(env: Env, request: Request): Promise<{
   const status = STATUS_MAP[sub.status ?? ""];
   if (!status) return { handled: false, reason: `unknown_status:${sub.status}` };
 
-  const endsAt = sub.current_billing_period?.ends_at?.replace(/\.\d+Z$/, "Z") ?? null;
+  const iso = (t?: string | null) => (t ? new Date(t).toISOString().replace(/\.\d{3}Z$/, "Z") : null);
+  // An immediate cancel arrives with no billing period, so access must end at canceled_at, not the old period end.
+  const endsAt =
+    iso(sub.current_billing_period?.ends_at) ??
+    (status === "canceled" ? iso(sub.canceled_at) ?? new Date().toISOString().replace(/\.\d{3}Z$/, "Z") : null);
   const accountId = sub.custom_data?.account_id;
   const result = accountId
     ? await env.DB.prepare(
