@@ -1,5 +1,14 @@
 # ELH Music License API v4
 
+**English:** Royalty-free original instrumental music (piano, ambient, study, sleep, meditation) with an unlimited licensing subscription for USD 12 / year. Search the catalog for free, then issue commercial licenses with downloadable WAV files through a REST API.
+
+- Sign up: https://elh-music-api.easylifehub.workers.dev/subscribe?lang=en
+- OpenAPI 3.1 spec: https://elh-music-api.easylifehub.workers.dev/openapi.json
+- Overview for LLM agents: https://elh-music-api.easylifehub.workers.dev/llms.txt
+- Quick try: `curl "https://elh-music-api.easylifehub.workers.dev/v1/tracks?context=sleep&bpm_max=70"`
+
+---
+
 ELH 音樂授權訂閱服務的 API：訂閱期間可以無限取得授權（授權吃到飽），每週依年度主題表自動上架新曲。
 
 - 執行環境：Cloudflare Workers + D1（資料庫）+ R2 私有 bucket（音檔）
@@ -22,8 +31,11 @@ ELH 音樂授權訂閱服務的 API：訂閱期間可以無限取得授權（授
 | POST | `/v1/licenses/{id}/download` | 重新下載已授權的曲目 |
 | GET | `/v1/licenses/{id}/verify` | 公開查驗授權（JSON） |
 | GET | `/v1/licenses/{id}/certificate` | 可列印的授權證明（HTML） |
+| GET | `/llms.txt`、`/openapi.json`、`/robots.txt`、`/sitemap.xml` | 給搜尋引擎與 AI 代理人的英文說明與 OpenAPI 規格 |
 | POST | `/webhooks/paddle` | Paddle 訂閱事件 |
 | POST | `/admin/accounts/{id 或 email}/status` | `{"status":"active","until":"2027-12-31"}` 手動開通（Paddle 核准前可用），需 `ADMIN_TOKEN` |
+
+網頁 `/subscribe` 會依瀏覽器語言自動顯示中文或英文（`?lang=en` / `?lang=zh` 可強制切換）；沒有送語言的爬蟲與 AI 代理人看到英文版。
 
 驗證方式：`Authorization: Bearer elh_live_…`。資料庫只存 API Key 的 SHA-256 雜湊值。
 曲目在 `publish_at` 之前不會出現在 API，所以可以提早上傳，時間到了自動上架。
