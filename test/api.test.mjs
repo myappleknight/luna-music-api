@@ -146,10 +146,11 @@ test("admin can activate an account manually", async () => {
 });
 
 test("subscription page renders for browsers", async () => {
-  const res = await call("/", { headers: { accept: "text/html" } });
+  const res = await call("/", { headers: { accept: "text/html", "accept-language": "zh-TW,zh;q=0.9,en;q=0.8" } });
   assert.equal(res.status, 200);
   const html = await res.text();
   assert.match(html, /授權吃到飽/);
+  assert.match(html, /lang="zh-Hant"/);
   assert.match(html, /建立帳號/); // Paddle not configured in tests → manual activation flow
   const api = await (await call("/", { headers: { accept: "application/json" } })).json();
   assert.equal(api.version, "4.0");
@@ -165,4 +166,44 @@ test("legal pages required by Paddle are public and linked", async () => {
   }
   const page = await (await call("/subscribe")).text();
   for (const p of ["/terms", "/privacy", "/refund"]) assert.match(page, new RegExp(`href="${p}"`));
+});
+
+test("English page for non-Chinese visitors, crawlers and AI agents", async () => {
+  for (const init of [{}, { headers: { "accept-language": "en-US,en;q=0.9" } }]) {
+    const html = await (await call("/subscribe", init)).text();
+    assert.match(html, /<html lang="en"/);
+    assert.match(html, /Unlimited Licensing/);
+    assert.match(html, /USD 12 \/ year/);
+    assert.doesNotMatch(html, /授權吃到飽/);
+    assert.match(html, /hreflang="zh-Hant"/);
+    assert.match(html, /href="\/openapi.json"/);
+  }
+  assert.match(await (await call("/subscribe?lang=zh", { headers: { "accept-language": "en" } })).text(), /授權吃到飽/);
+  assert.match(await (await call("/subscribe?lang=en", { headers: { "accept-language": "zh-TW" } })).text(), /Unlimited Licensing/);
+  assert.match(await (await call("/terms")).text(), /There is one plan: USD 12 \/ year/);
+});
+
+test("llms.txt, OpenAPI spec, robots and sitemap are public", async () => {
+  const llms = await call("/llms.txt");
+  assert.equal(llms.status, 200);
+  assert.match(llms.headers.get("content-type"), /text\/plain/);
+  const body = await llms.text();
+  assert.match(body, /^# ELH Music License API/);
+  assert.match(body, /USD 12 \/ year/);
+  assert.match(body, /Authorization: Bearer/);
+  assert.match(body, /http:\/\/127\.0\.0\.1:8799\/openapi\.json/);
+
+  const spec = await (await call("/openapi.json")).json();
+  assert.equal(spec.openapi, "3.1.0");
+  assert.equal(spec.servers[0].url, `http://127.0.0.1:${PORT}`);
+  for (const p of ["/v1/tracks", "/v1/tracks/{code}/license", "/v1/accounts", "/v1/licenses/{id}/verify"]) assert.ok(spec.paths[p], p);
+  // every $ref resolves
+  const refs = [...JSON.stringify(spec).matchAll(/"\$ref":"#\/components\/schemas\/(\w+)"/g)].map((m) => m[1]);
+  for (const r of refs) assert.ok(spec.components.schemas[r], r);
+
+  assert.match(await (await call("/robots.txt")).text(), /Sitemap: .*\/sitemap\.xml/);
+  assert.match(await (await call("/sitemap.xml")).text(), /subscribe\?lang=en/);
+  const root = await (await call("/", { headers: { accept: "application/json" } })).json();
+  assert.match(root.openapi, /\/openapi\.json$/);
+  assert.match(root.llms_txt, /\/llms\.txt$/);
 });

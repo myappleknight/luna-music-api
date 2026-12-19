@@ -1,4 +1,5 @@
 import { Env } from "./util";
+import { priceLabel } from "./page";
 
 /** Public legal pages required by Paddle website review: /terms, /privacy, /refund. Bilingual (EN + 繁中). */
 const esc = (s: string) =>
@@ -31,7 +32,8 @@ ${legalFooter(env)}
 
 export function legalPage(env: Env, path: string): string | null {
   const b = esc(env.BRAND);
-  const price = esc(env.PRICE_LABEL || "USD 12 / year");
+  const price = esc(priceLabel(env, "en"));
+  const priceZh = esc(priceLabel(env, "zh"));
   const contact = env.CONTACT_URL
     ? `<a href="${esc(env.CONTACT_URL)}">${esc(env.CONTACT_URL)}</a>`
     : "the contact link on our website";
@@ -70,7 +72,7 @@ export function legalPage(env: Env, path: string): string | null {
 <p>Questions or copyright claims: ${contact}.</p>
 <hr>
 <h1>服務條款（中文摘要）</h1>
-<p>${b} Music 提供原創純音樂的訂閱授權服務。方案為 ${price}，每年自動續訂，可隨時取消。付款由我們的線上經銷商 Paddle.com 處理，Paddle 是所有訂單的登記商家（Merchant of Record）。</p>
+<p>${b} Music 提供原創純音樂的訂閱授權服務。方案為 ${priceZh}，每年自動續訂，可隨時取消。付款由我們的線上經銷商 Paddle.com 處理，Paddle 是所有訂單的登記商家（Merchant of Record）。</p>
 <p>訂閱期間可無限取得授權，用於影片、Podcast、直播、App、遊戲、網站、廣告與實體空間背景音樂；訂閱期間已發布的作品永久有效。禁止單獨轉售或散布曲目、登記 Content ID、用於訓練 AI、宣稱為作者。每帳號每 24 小時最多 100 筆授權。如有疑問請透過 ${contact} 聯絡。若中英文版本有出入，以英文版為準。</p>`);
   }
 
